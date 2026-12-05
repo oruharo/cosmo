@@ -156,7 +156,8 @@ var _ = BeforeSuite(func() {
 
 	// Setup server
 	By("bootstrapping server")
-	clientMock = kubeutil.NewClientMock(mgr.GetClient())
+	// the manager's client, with a timeout of the reads from the cache, which does not end when the manager stopped
+	clientMock = kubeutil.NewClientMock(kubeutil.TimeoutClient{Client: mgr.GetClient(), Timeout: time.Second * 30})
 	klient := kosmo.NewClient(&clientMock)
 	serverKlient = klient
 
@@ -209,8 +210,26 @@ var _ = BeforeSuite(func() {
 	go func() {
 		defer GinkgoRecover()
 		err := mgr.Start(ctx)
-		Expect(err).NotTo(HaveOccurred())
+		// The manager stops only by cancel() in AfterSuite. If it stops before, the tests no longer work:
+		// stop them with the error, which would be shown only when the running test ends.
+		if ctx.Err() == nil {
+			AbortSuite(fmt.Sprintf("the manager stopped: %v", err))
+		}
 	}()
+
+	// wait until the webhook server is started, or the tests fail on the first requests
+	Eventually(func() error {
+		return mgr.GetWebhookServer().StartedChecker()(nil)
+	}, time.Second*30).Should(Succeed())
+
+	// wait until the dashboard server is started
+	Eventually(func() error {
+		res, err := (&http.Client{Timeout: time.Second * 5}).Get(serverURL)
+		if err != nil {
+			return err
+		}
+		return res.Body.Close()
+	}, time.Second*30).Should(Succeed())
 
 })
 
