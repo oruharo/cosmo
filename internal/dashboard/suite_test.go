@@ -36,6 +36,7 @@ import (
 	"github.com/cosmo-workspace/cosmo/pkg/kosmo"
 	"github.com/cosmo-workspace/cosmo/pkg/kosmo/test"
 	"github.com/cosmo-workspace/cosmo/pkg/kubeutil"
+	kubeutiltest "github.com/cosmo-workspace/cosmo/pkg/kubeutil/test"
 	dashv1alpha1 "github.com/cosmo-workspace/cosmo/proto/gen/dashboard/v1alpha1"
 	"github.com/cosmo-workspace/cosmo/proto/gen/dashboard/v1alpha1/dashboardv1alpha1connect"
 )
@@ -95,7 +96,11 @@ var _ = BeforeSuite(func() {
 	c, err := client.New(cfg, client.Options{Scheme: clientgoscheme.Scheme})
 	Expect(err).NotTo(HaveOccurred())
 
-	k8sClient = kosmo.NewClient(c)
+	// the webhooks may not answer in the default timeout when the machine is busy
+	err = kubeutiltest.SetWebhookTimeout(ctx, c, kubeutiltest.MaxWebhookTimeoutSeconds)
+	Expect(err).NotTo(HaveOccurred())
+
+	k8sClient = kosmo.NewClient(kubeutiltest.WebhookRetryClient{Client: c, Timeout: time.Minute * 2})
 	Expect(k8sClient).NotTo(BeNil())
 
 	testUtil = test.NewTestUtil(k8sClient)
