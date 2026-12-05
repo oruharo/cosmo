@@ -29,6 +29,7 @@ func SuspendCmd(cmd *cobra.Command, cliOpt *cli.RootOptions) *cobra.Command {
 	o := &SuspendOption{RootOptions: cliOpt}
 
 	cmd.RunE = cli.ConnectErrorHandler(o)
+	cmd.Args = cobra.ArbitraryArgs
 
 	cmd.Flags().StringVarP(&o.UserName, "user", "u", "", "user name (default: login user)")
 	cmd.Flags().BoolVar(&o.Force, "force", false, "not ask confirmation")
